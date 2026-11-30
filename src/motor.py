@@ -6,8 +6,9 @@ import time
 from enum import Enum
 from typing import Optional
 
-import anthropic
+import openai
 from dotenv import load_dotenv
+from openai import OpenAI
 from pydantic import BaseModel, Field, ValidationError
 
 from prompts import SISTEMA, USUARIO
@@ -16,8 +17,11 @@ load_dotenv()
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 log = logging.getLogger("motor")
 
-MODELO = os.getenv("MODELO", "claude-haiku-5-5")
-# USD por 1M de tokens: completar en .env con los precios publicados del modelo
+MODELO = os.getenv("MODELO", "gemini-2.5-flash")
+# Gemini expone una API compatible con el SDK de OpenAI; para otro proveedor solo cambia BASE_URL
+BASE_URL = os.getenv("BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai/")
+# USD por 1M de tokens: precios publicados del modelo (en el plan gratis no se cobra, pero se
+# calcula el costo equivalente con el precio de pago para poder compararlo con la meta)
 PRECIO_ENTRADA = float(os.getenv("PRECIO_ENTRADA_USD_1M", "0"))
 PRECIO_SALIDA = float(os.getenv("PRECIO_SALIDA_USD_1M", "0"))
 
@@ -51,12 +55,14 @@ class Salida(BaseModel):
 
 
 # 3. LLAMADA REAL AL MODELO
-def llamar_modelo(client: anthropic.Anthropic, mensajes: list) -> tuple[str, dict]:
-    r = client.messages.create(
-        model=MODELO, max_tokens=500, system=SISTEMA, messages=mensajes
+def llamar_modelo(client: OpenAI, mensajes: list) -> tuple[str, dict]:
+    # max_tokens holgado: los modelos con "thinking" gastan parte en razonar y pueden devolver vacío
+    r = client.chat.completions.create(
+        model=MODELO, max_tokens=1000, temperature=0,
+        messages=[{"role": "system", "content": SISTEMA}] + mensajes,
     )
-    uso = {"tokens_entrada": r.usage.input_tokens, "tokens_salida": r.usage.output_tokens}
-    return r.content[0].text, uso
+    uso = {"tokens_entrada": r.usage.prompt_tokens, "tokens_salida": r.usage.completion_tokens}
+    return r.choices[0].message.content or "", uso
 
 
 def _limpiar(texto: str) -> str:
@@ -69,8 +75,8 @@ def _campos_fallidos(e: ValidationError) -> list[str]:
 
 
 # 4 y 5. MEDICIÓN + MANEJO DE ERRORES
-def motor(entrada: Entrada, client: Optional[anthropic.Anthropic] = None) -> dict:
-    client = client or anthropic.Anthropic()  # lee ANTHROPIC_API_KEY del entorno
+def motor(entrada: Entrada, client: Optional[OpenAI] = None) -> dict:
+    client = client or OpenAI(api_key=os.getenv("LLM_API_KEY"), base_url=BASE_URL)
     mensajes = [{"role": "user", "content": USUARIO.format(**entrada.model_dump())}]
     tokens = {"tokens_entrada": 0, "tokens_salida": 0}
     inicio = time.perf_counter()
@@ -79,11 +85,11 @@ def motor(entrada: Entrada, client: Optional[anthropic.Anthropic] = None) -> dic
     for intento in (1, 2):
         try:
             texto, uso = llamar_modelo(client, mensajes)
-        except anthropic.RateLimitError as e:
+        except openai.RateLimitError as e:
             return {"error": {"tipo": "limite_de_uso", "detalle": str(e)}}
-        except anthropic.APIConnectionError as e:
+        except openai.APIConnectionError as e:
             return {"error": {"tipo": "sin_conexion", "detalle": str(e)}}
-        except anthropic.APIStatusError as e:
+        except openai.APIStatusError as e:
             return {"error": {"tipo": "api", "codigo": e.status_code, "detalle": e.message}}
 
         for k in tokens:
