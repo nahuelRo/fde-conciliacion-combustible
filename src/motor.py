@@ -17,9 +17,9 @@ load_dotenv()
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 log = logging.getLogger("motor")
 
-MODELO = os.getenv("MODELO", "gemini-2.5-flash")
+MODELO = os.getenv("MODELO") or "gemini-3.8-flash"
 # Gemini expone una API compatible con el SDK de OpenAI; para otro proveedor solo cambia BASE_URL
-BASE_URL = os.getenv("BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai/")
+BASE_URL = os.getenv("BASE_URL") or "https://generativelanguage.googleapis.com/v1beta/openai/"
 # USD por 1M de tokens: precios publicados del modelo (en el plan gratis no se cobra, pero se
 # calcula el costo equivalente con el precio de pago para poder compararlo con la meta)
 PRECIO_ENTRADA = float(os.getenv("PRECIO_ENTRADA_USD_1M", "0"))
@@ -90,7 +90,7 @@ def motor(entrada: Entrada, client: Optional[OpenAI] = None) -> dict:
         except openai.APIConnectionError as e:
             return {"error": {"tipo": "sin_conexion", "detalle": str(e)}}
         except openai.APIStatusError as e:
-            return {"error": {"tipo": "api", "codigo": e.status_code, "detalle": e.message}}
+            return {"error": {"tipo": "api", "codigo": e.status_code, "detalle": e.response.text or e.message}}
 
         for k in tokens:
             tokens[k] += uso[k]

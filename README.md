@@ -18,7 +18,7 @@ python src/practica.py   # las 5 consultas con la tabla de medición
 
 ## Variables de entorno
 - `LLM_API_KEY`: clave de la API (nunca se sube al repo). Con Gemini se saca gratis en aistudio.google.com/apikey.
-- `MODELO`: modelo a usar (por defecto `gemini-2.5-flash`).
+- `MODELO`: modelo a usar (por defecto `gemini-3.8-flash`).
 - `BASE_URL`: endpoint compatible con el SDK de OpenAI (por defecto el de Gemini).
 - `PRECIO_ENTRADA_USD_1M` / `PRECIO_SALIDA_USD_1M`: precios publicados de pago del modelo, en USD por 1M de tokens.
 
